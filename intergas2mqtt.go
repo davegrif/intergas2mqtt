@@ -291,19 +291,32 @@ func publishHADiscoveryThermostat(client mqtt.Client, cfg *Config, h Heater, the
 
 	// Climate entity per thermostat (English)
 	climateCfg := map[string]any{
-		"name":          fmt.Sprintf("Intergas %s Thermostat %d", h.Serial, thermo),
-		"uniq_id":       fmt.Sprintf("intergas_%s_t%d_climate", h.Serial, thermo),
-		"temp_cmd_t":    tSetTopic,
-		"temp_stat_t":   tStateTopic,
-		"temp_stat_tpl": "{{ value_json.setpoint }}",
-		"curr_temp_t":   tStateTopic,
-		"curr_temp_tpl": "{{ value_json.room_temp }}",
-		"modes":         []string{"heat"},
-		"min_temp":      5,
-		"max_temp":      30,
-		"avty_t":        h.AvailTopic,
-		"dev":           dev,
-	}
+    "name":          fmt.Sprintf("Intergas %s Thermostat %d", h.Serial, thermo),
+    "uniq_id":       fmt.Sprintf("intergas_%s_t%d_climate", h.Serial, thermo),
+
+    "temp_cmd_t":    tSetTopic,
+    "temp_stat_t":   tStateTopic,
+    "temp_stat_tpl": "{{ value_json.setpoint }}",
+    "curr_temp_t":   tStateTopic,
+    "curr_temp_tpl": "{{ value_json.room_temp }}",
+
+    // HA climate configuration
+    "modes":         []string{"heat"},
+    "mode":          "heat",      // ← standaard mode
+    "mode_stat_t":   "none",      // ← HA gaat het niet lezen
+    "mode_cmd_t":    "none",      // ← HA gaat het niet wijzigen
+
+    "min_temp":      5,
+    "max_temp":      30,
+
+    // 0.5°C stap
+    "precision":     0.5,
+    "temp_step":     0.5,
+
+    "avty_t":        h.AvailTopic,
+    "dev":           dev,
+}
+
 	cfgTopic := fmt.Sprintf("%s/climate/%s_t%d/config", dp, h.Serial, thermo)
 	cb, _ := json.Marshal(climateCfg)
 	client.Publish(cfgTopic, 1, true, cb)
@@ -425,10 +438,8 @@ func main() {
 				// Thermostat 1 -> thermostat=0, Thermostat 2 -> thermostat=1.
 				// Hence we subtract 1 here to map HA thermostat numbering (1-based) to the API.
 				url := fmt.Sprintf("http://%s/data.json?heater=%d&thermostat=%d&setpoint=%d",
-    				cfg.Lan2rf.Host, heaterIndex, thermo-1, setpoint)
+					cfg.Lan2rf.Host, heaterIndex, thermo-1, setpoint)
 
-				url := fmt.Sprintf("http://%s/data.json?heater=%d&thermostat=%d&setpoint=%d",
-					cfg.Lan2rf.Host, heaterIndex, thermo -1, setpoint)
 				_ = fetchJSON(url, &struct{}{}, cfg.Lan2rf.User, cfg.Lan2rf.Password)
 				log.Printf("[%s T%d] Setpoint updated to %.1f°C", serial, thermo, val)
 			})
@@ -505,20 +516,20 @@ func main() {
 					sp, _ := decodeTemp(d.SetTemp1Lsb, d.SetTemp1Msb)
 					ov, _ := decodeTemp(d.OvrSet1Lsb, d.OvrSet1Msb)
 					tPayload := map[string]any{
-						"room_temp":    rt,
-						"setpoint":     sp,
+						"room_temp":     rt,
+						"setpoint":      sp,
 						"override_temp": ov,
-						"timestamp":    time.Now().Unix(),
+						"timestamp":     time.Now().Unix(),
 					}
 					tb, _ := json.Marshal(tPayload)
 					client.Publish(fmt.Sprintf("%s/%s/t%d/state", cfg.Mqtt.BaseTopic, hh.Serial, 1), 0, true, tb)
 				} else {
 					// publish nulls so HA doesn't get stuck with stale values
 					tPayload := map[string]any{
-						"room_temp":    nil,
-						"setpoint":     nil,
+						"room_temp":     nil,
+						"setpoint":      nil,
 						"override_temp": nil,
-						"timestamp":    time.Now().Unix(),
+						"timestamp":     time.Now().Unix(),
 					}
 					tb, _ := json.Marshal(tPayload)
 					client.Publish(fmt.Sprintf("%s/%s/t%d/state", cfg.Mqtt.BaseTopic, hh.Serial, 1), 0, true, tb)
@@ -529,19 +540,19 @@ func main() {
 					sp, _ := decodeTemp(d.SetTemp2Lsb, d.SetTemp2Msb)
 					ov, _ := decodeTemp(d.OvrSet2Lsb, d.OvrSet2Msb)
 					tPayload := map[string]any{
-						"room_temp":    rt,
-						"setpoint":     sp,
+						"room_temp":     rt,
+						"setpoint":      sp,
 						"override_temp": ov,
-						"timestamp":    time.Now().Unix(),
+						"timestamp":     time.Now().Unix(),
 					}
 					tb, _ := json.Marshal(tPayload)
 					client.Publish(fmt.Sprintf("%s/%s/t%d/state", cfg.Mqtt.BaseTopic, hh.Serial, 2), 0, true, tb)
 				} else {
 					tPayload := map[string]any{
-						"room_temp":    nil,
-						"setpoint":     nil,
+						"room_temp":     nil,
+						"setpoint":      nil,
 						"override_temp": nil,
-						"timestamp":    time.Now().Unix(),
+						"timestamp":     time.Now().Unix(),
 					}
 					tb, _ := json.Marshal(tPayload)
 					client.Publish(fmt.Sprintf("%s/%s/t%d/state", cfg.Mqtt.BaseTopic, hh.Serial, 2), 0, true, tb)
